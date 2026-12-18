@@ -1,0 +1,14 @@
+services:
+  kept:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      DATA_DIR: /data
+      # COOKIES_FILE: /cookies/cookies.txt
+    volumes:
+      - kept-data:/data
+      # - ./cookies.txt:/cookies/cookies.txt:ro
+
+volumes:
+  kept-data:

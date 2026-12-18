@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#f3eadc">
+  <title>Kept</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23f3eadc'/%3E%3Cpath fill='%231c1612' d='M4 2h2v5.2l4.2-5.2H13L8.2 8 13 14h-2.8L6 9.1V14H4z'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,560;6..72,650&amp;display=swap">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="sheet">
+    <noscript><p class="notice">Kept needs JavaScript to look up a link and start a download.</p></noscript>
+    <main id="app">
+      <header class="mast">
+        <h1>Kept</h1>
+        <p class="lede">Paste a public post and save the video, the audio, or the carousel.</p>
+      </header>
+
+      <form id="lookup">
+        <label for="url">Link</label>
+        <div class="field-row">
+          <input id="url" name="url" type="url" required inputmode="url" enterkeyhint="go" autocomplete="url" spellcheck="false" placeholder="Paste a public link" aria-describedby="platforms">
+          <button type="submit" id="look-up" class="primary">Look up</button>
+        </div>
+        <p id="platforms" class="hint">YouTube, Instagram, TikTok, X, Facebook, LinkedIn, and other public links the engines already know.</p>
+      </form>
+
+      <p id="status" class="status" aria-live="polite" aria-atomic="true"></p>
+      <div id="result"></div>
+
+      <div class="job-block">
+        <progress id="meter" max="100" hidden aria-hidden="true"></progress>
+        <p id="job" class="job" aria-live="polite" aria-atomic="true"></p>
+      </div>
+    </main>
+
+    <footer class="colophon">
+      <p class="responsibility">You are responsible for having the right to save the content. Files are removed after 30 minutes. Private posts are not collected by this page.</p>
+      <p id="engines" class="engines"></p>
+      <p id="ffmpeg-note" class="engines warn" hidden>Audio conversion and some video merges need ffmpeg.</p>
+    </footer>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

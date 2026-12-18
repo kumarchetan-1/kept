@@ -1,0 +1,17 @@
+.venv
+data
+__pycache__
+.pytest_cache
+.env
+*.pyc
+cookies.txt
+cookies/
+*.cookies
+downloads/
+*.mp4
+*.webm
+*.mkv
+*.mp3
+*.m4a
+*.part
+*.ytdl
