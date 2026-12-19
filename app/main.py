@@ -1,24 +1,40 @@
 """HTTP API for inspecting and downloading public media."""
 
 import asyncio
-import threading
-import time
-from collections import deque
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, PlainTextResponse, Response
 from pydantic import BaseModel
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app import config
 from app.engines import EngineError, tool_status
-from app.jobs import Job, cleaner, enqueue, get_job, start_workers
-from app.manifest import build_manifest, get_manifest
-from app.safety import PreviewError, UnsafeUrl, public_http_url, read_preview
+from app.jobs import BatchJob, Job, cleaner, enqueue, get_job, start_workers
+from app.manifest import get_manifest
+from app.mcp_server import McpHttpApp, disable_inprocess, enable_inprocess, mcp
+from app.safety import PreviewError, UnsafeUrl, read_preview
+from app.service import (
+    get_batch,
+    inspect_one,
+    limiter,
+    prepare_batch,
+    start_batch_download,
+    start_batch_inspect,
+)
 
-_inspect_slots = asyncio.Semaphore(config.INSPECT_CONCURRENCY)
+MCP_HTTP = McpHttpApp()
+_RESERVED_ASSETS = {
+    "api",
+    "mcp",
+    "llms.txt",
+    "openapi.json",
+    "docs",
+    "redoc",
+    "docs/oauth2-redirect",
+}
 
 
 class InspectIn(BaseModel):
@@ -30,6 +46,15 @@ class DownloadIn(BaseModel):
     action: Literal["file", "audio", "zip", "pdf"]
     index: int | None = None
     height: int | None = None
+    audio: Literal["mp3", "original"] | None = None
+
+
+class BatchIn(BaseModel):
+    urls: list[str] | str | None = None
+    url: str | None = None
+    text: str | None = None
+    playlist: bool = False
+    audio_only: bool = False
     audio: Literal["mp3", "original"] | None = None
 
 
@@ -90,31 +115,6 @@ class HealthOut(BaseModel):
     cookies: bool
 
 
-class _RateLimiter:
-    def __init__(self, limit: int, window: float) -> None:
-        self.limit = limit
-        self.window = window
-        self._hits: dict[str, deque[float]] = {}
-        self._lock = threading.Lock()
-
-    def check(self, key: str) -> None:
-        now = time.monotonic()
-        with self._lock:
-            bucket = self._hits.setdefault(key, deque())
-            while bucket and now - bucket[0] > self.window:
-                bucket.popleft()
-            if len(bucket) >= self.limit:
-                raise HTTPException(
-                    status_code=429,
-                    detail="Too many requests from this address. Wait a minute and try again.",
-                )
-            bucket.append(now)
-            if len(self._hits) > 10000:
-                stale = [ip for ip, hits in self._hits.items() if not hits or now - hits[-1] > self.window]
-                for ip in stale:
-                    self._hits.pop(ip, None)
-
-
 def _client_ip(request: Request) -> str:
     if request.client and request.client.host:
         return request.client.host
@@ -128,17 +128,44 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.queue = queue
     workers = start_workers(queue)
     cleanup = asyncio.create_task(cleaner(), name="cleanup")
+    enable_inprocess(queue)
+    MCP_HTTP.rebuild()
     try:
-        yield
+        async with mcp.session_manager.run():
+            yield
     finally:
+        disable_inprocess()
         cleanup.cancel()
         for task in workers:
             task.cancel()
         await asyncio.gather(cleanup, *workers, return_exceptions=True)
 
 
-app = FastAPI(title="Media Downloader", lifespan=_lifespan)
-_limiter = _RateLimiter(config.RATE_LIMIT_REQUESTS, config.RATE_LIMIT_WINDOW_SECONDS)
+app = FastAPI(
+    title="Kept",
+    description=(
+        "Save public media from a URL. No API key is required. "
+        "Requests are rate limited so one client cannot fill the disk."
+    ),
+    version="1.1.0",
+    lifespan=_lifespan,
+)
+
+
+class _McpSlash:
+    """Serve MCP at both /mcp and /mcp/."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and scope.get("path") == "/mcp":
+            scope = dict(scope)
+            scope["path"] = "/mcp/"
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(_McpSlash)
 
 
 @app.get("/api/health", response_model=HealthOut)
@@ -155,41 +182,14 @@ async def health() -> HealthOut:
 
 @app.post("/api/inspect", response_model=InspectOut)
 async def inspect(body: InspectIn, request: Request) -> dict:
-    _limiter.check(_client_ip(request))
-    try:
-        public_http_url(body.url)
-    except UnsafeUrl as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    acquired = False
-    try:
-        await asyncio.wait_for(_inspect_slots.acquire(), timeout=30)
-        acquired = True
-    except TimeoutError as exc:
-        raise HTTPException(
-            status_code=429,
-            detail="The downloader is busy. Try again in a moment.",
-        ) from exc
-    try:
-        try:
-            manifest = await asyncio.wait_for(
-                asyncio.to_thread(build_manifest, body.url),
-                timeout=config.INSPECT_TIMEOUT_SECONDS,
-            )
-        except UnsafeUrl as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        except EngineError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
-        except TimeoutError as exc:
-            raise HTTPException(status_code=504, detail="The site took too long to respond.") from exc
-    finally:
-        if acquired:
-            _inspect_slots.release()
+    limiter.check(_client_ip(request))
+    manifest = await inspect_one(body.url)
     return manifest.public()
 
 
 @app.post("/api/download")
 async def download(body: DownloadIn, request: Request) -> dict[str, str]:
-    _limiter.check(_client_ip(request))
+    limiter.check(_client_ip(request))
     if body.index is not None and body.index < 0:
         raise HTTPException(status_code=422, detail="index must be zero or greater")
     if body.height is not None and (body.height <= 0 or body.height > 10000):
@@ -211,7 +211,58 @@ async def download(body: DownloadIn, request: Request) -> dict[str, str]:
     return {"job_id": job.id}
 
 
-@app.get("/api/jobs/{job_id}", response_model=JobOut)
+@app.post("/api/batch/inspect")
+async def batch_inspect(body: BatchIn, request: Request) -> dict:
+    limiter.check(_client_ip(request))
+    urls, truncated, warning = await asyncio.to_thread(
+        prepare_batch,
+        urls=body.urls,
+        url=body.url,
+        text=body.text,
+        playlist=body.playlist,
+    )
+    batch = start_batch_inspect(urls, truncated, warning)
+    return batch.public()
+
+
+@app.get("/api/batch/{batch_id}")
+async def batch_status(batch_id: str) -> dict:
+    batch = get_batch(batch_id)
+    if batch is None:
+        raise HTTPException(status_code=404, detail="Unknown batch")
+    return batch.public()
+
+
+@app.post("/api/batch/download")
+async def batch_download(body: BatchIn, request: Request) -> dict:
+    limiter.check(_client_ip(request))
+    urls, truncated, warning = await asyncio.to_thread(
+        prepare_batch,
+        urls=body.urls,
+        url=body.url,
+        text=body.text,
+        playlist=body.playlist,
+    )
+    queue = getattr(request.app.state, "queue", None)
+    job = await start_batch_download(
+        urls,
+        playlist=body.playlist,
+        audio_only=body.audio_only,
+        audio=body.audio,
+        truncated=truncated,
+        warning=warning,
+        queue=queue,
+    )
+    return {
+        "job_id": job.id,
+        "truncated": truncated,
+        "warning": warning,
+        "cap": config.BATCH_CAP,
+        "count": len(urls),
+    }
+
+
+@app.get("/api/jobs/{job_id}")
 async def job_status(job_id: str) -> dict:
     job = get_job(job_id)
     if job is None:
@@ -246,6 +297,11 @@ async def preview_index(manifest_id: str, index: int) -> Response:
     return await _preview_response(source)
 
 
+@app.get("/llms.txt")
+async def llms_txt() -> PlainTextResponse:
+    return PlainTextResponse(_llms_text(), media_type="text/plain; charset=utf-8")
+
+
 @app.get("/")
 async def root() -> FileResponse:
     index = config.static_dir() / "index.html"
@@ -254,10 +310,20 @@ async def root() -> FileResponse:
     raise HTTPException(status_code=404, detail="Frontend is not available yet")
 
 
+app.mount("/mcp", MCP_HTTP)
+
+
 @app.get("/{asset_path:path}")
 async def static_asset(asset_path: str) -> FileResponse:
     root = config.static_dir()
-    if not root.is_dir() or not asset_path or asset_path == "api" or asset_path.startswith("api/"):
+    if (
+        not root.is_dir()
+        or not asset_path
+        or asset_path in _RESERVED_ASSETS
+        or asset_path.startswith("api/")
+        or asset_path.startswith("mcp/")
+        or asset_path.startswith("docs/")
+    ):
         raise HTTPException(status_code=404, detail="Not found")
     candidate = (root / asset_path).resolve()
     try:
@@ -269,7 +335,7 @@ async def static_asset(asset_path: str) -> FileResponse:
     return FileResponse(candidate)
 
 
-def _finished_job(job_id: str) -> Job:
+def _finished_job(job_id: str) -> Job | BatchJob:
     job = get_job(job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Unknown job")
@@ -320,3 +386,55 @@ def _ffmpeg_status(value: object) -> str | bool:
     if isinstance(value, str) and value:
         return value
     return False
+
+
+def _llms_text() -> str:
+    base = "https://kept-amber-pine-1684.fly.dev"
+    return f"""# Kept
+
+Kept saves public media from a URL. Any model can use the HTTP API or MCP tools without the HTML page.
+
+Base URL: {base}
+
+No API key is required for this public demo. Rate limit: {config.RATE_LIMIT_REQUESTS} requests per {int(config.RATE_LIMIT_WINDOW_SECONDS)} seconds per client address. Public http and https URLs only. The same SSRF rules as the website apply. This service does not collect cookies from visitors.
+
+OpenAPI: {base}/openapi.json
+MCP over HTTP: {base}/mcp
+Local MCP: KEPT_BASE_URL={base} python -m app.mcp_server
+
+## Single link
+
+POST {base}/api/inspect
+Example JSON body:
+{{"url": "https://soundcloud.com/forss/flickermood"}}
+
+POST {base}/api/download
+Example JSON body:
+{{"manifest_id": "<id from inspect>", "action": "file"}}
+
+GET {base}/api/jobs/{{job_id}}
+GET {base}/api/jobs/{{job_id}}/file
+
+## Batch
+
+A batch accepts a YouTube playlist or a list of media URLs. Cap: {config.BATCH_CAP} items. If a playlist is longer, only the first {config.BATCH_CAP} are processed and the response says so. Playlist videos download as the best video up to 720p unless audio_only is true. One failed item does not cancel the rest.
+
+POST {base}/api/batch/inspect
+Example JSON body:
+{{"urls": ["https://soundcloud.com/forss/flickermood", "https://upload.wikimedia.org/wikipedia/commons/4/47/PNG_transparency_demonstration_1.png"]}}
+
+A single playlist URL is also accepted:
+{{"url": "https://www.youtube.com/playlist?list=PLxxxxxxxx"}}
+
+GET {base}/api/batch/{{batch_id}}
+
+POST {base}/api/batch/download
+Example JSON body:
+{{"urls": ["https://soundcloud.com/forss/flickermood"], "audio_only": false}}
+
+## MCP tools
+
+inspect_url, download_url, inspect_batch, download_batch
+
+Each tool returns structured JSON with title, platform, kind, job id, file URL, and per-item errors when they apply.
+"""

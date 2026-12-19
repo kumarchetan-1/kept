@@ -59,6 +59,33 @@
         <progress id="meter" max="100" hidden aria-hidden="true"></progress>
         <p id="job" class="job" aria-live="polite" aria-atomic="true"></p>
       </div>
+
+      <section class="batch" id="batch" aria-labelledby="batch-title">
+        <p class="eyebrow">Bulk work</p>
+        <h2 id="batch-title">Batch download</h2>
+        <p class="lede batch-lede">This section is for bulk work. Paste a YouTube playlist, or a list of media links, one URL per line. A batch looks up and saves at most 25 items. If a playlist is longer, only the first 25 are used, and this page will say so. Playlist videos download as the best quality up to 720p unless you choose audio only.</p>
+        <form id="batch-form" class="slip">
+          <div class="slip-row batch-row">
+            <label for="batch-urls">Playlists and lists</label>
+            <textarea id="batch-urls" name="urls" rows="6" spellcheck="false" placeholder="One URL per line, or a YouTube playlist"></textarea>
+          </div>
+          <label class="check">
+            <input id="batch-playlist" type="checkbox">
+            If a YouTube watch link includes a playlist, use the whole playlist
+          </label>
+          <label class="check">
+            <input id="batch-audio" type="checkbox">
+            Audio only
+          </label>
+          <div class="batch-actions">
+            <button type="submit" id="batch-look-up">Look up batch</button>
+            <button type="button" id="batch-download" class="primary">Download batch</button>
+          </div>
+        </form>
+        <p id="batch-status" class="status" aria-live="polite" aria-atomic="true"></p>
+        <ol id="batch-items" class="batch-items"></ol>
+        <p id="batch-zip" class="job" hidden></p>
+      </section>
     </main>
 
     <footer class="colophon">

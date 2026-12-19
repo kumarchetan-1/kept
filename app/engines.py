@@ -182,6 +182,41 @@ def parse_gallery_dump(payload: object) -> GalleryDump:
     return GalleryDump(files, errors, title, author)
 
 
+def list_playlist_urls(url: str, *, cap: int) -> tuple[list[str], bool]:
+    """Return up to ``cap`` entry URLs from a playlist, plus whether it was longer."""
+    options = _ytdlp_options(collection=True)
+    options["extract_flat"] = "in_playlist"
+    options["skip_download"] = True
+    options["playlistend"] = max(1, int(cap) + 1)
+    options["ignoreerrors"] = True
+    try:
+        with yt_dlp.YoutubeDL(options) as ydl:
+            info = ydl.extract_info(url, download=False)
+            if info is None:
+                raise EngineError("No playlist found at that URL")
+            sanitized = ydl.sanitize_info(info)
+    except EngineError:
+        raise
+    except Exception as exc:
+        raise EngineError(explain_failure(str(exc))) from exc
+    if not isinstance(sanitized, dict):
+        raise EngineError("No playlist found at that URL")
+    entries = sanitized.get("entries")
+    dict_entries = [entry for entry in entries if isinstance(entry, dict)] if isinstance(entries, list) else []
+    reported = sanitized.get("playlist_count")
+    if not isinstance(reported, int):
+        reported = sanitized.get("n_entries")
+    urls: list[str] = []
+    for entry in dict_entries:
+        found = _playlist_entry_url(entry)
+        if found:
+            urls.append(found)
+        if len(urls) > cap:
+            break
+    truncated = len(urls) > cap or (isinstance(reported, int) and reported > cap) or len(dict_entries) > cap
+    return urls[:cap], truncated
+
+
 def extract_ytdlp(url: str, *, collection: bool) -> dict:
     options = _ytdlp_options(collection=collection)
     try:
@@ -719,6 +754,21 @@ def _clip_label(entry: dict, position: int, kind: str) -> str:
     if kind == "image":
         return f"Image {position}"
     return f"Clip {position}"
+
+
+def _playlist_entry_url(entry: dict) -> str | None:
+    for key in ("webpage_url", "original_url", "url"):
+        raw = entry.get(key)
+        if isinstance(raw, str) and raw.startswith(("http://", "https://")):
+            return raw
+    video_id = entry.get("id")
+    ie_key = str(entry.get("ie_key") or entry.get("extractor_key") or entry.get("extractor") or "")
+    if isinstance(video_id, str) and video_id.strip() and "youtube" in ie_key.lower():
+        return f"https://www.youtube.com/watch?v={video_id.strip()}"
+    if isinstance(video_id, str) and video_id.strip() and not str(entry.get("url") or "").startswith("http"):
+        if len(video_id.strip()) == 11:
+            return f"https://www.youtube.com/watch?v={video_id.strip()}"
+    return None
 
 
 def _playlist_ordinal(entry: dict, position: int) -> int:

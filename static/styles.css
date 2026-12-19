@@ -494,6 +494,92 @@ progress::-moz-progress-bar {
   background: var(--ink);
 }
 
+.batch {
+  margin-top: 2.6rem;
+  padding-top: 1.35rem;
+  border-top: 1px solid var(--ink);
+}
+
+.batch h2 {
+  margin-top: 0.15rem;
+}
+
+.batch-lede {
+  max-width: 38rem;
+  margin-bottom: 1.15rem;
+  font-size: 1.12rem;
+}
+
+.batch-row {
+  grid-template-columns: 1fr;
+  align-items: start;
+  row-gap: 0.45rem;
+}
+
+textarea {
+  width: 100%;
+  min-height: 8.5rem;
+  margin: 0;
+  padding: 0.65rem 0;
+  border: 0;
+  border-bottom: 1px solid var(--ink);
+  border-radius: 0;
+  resize: vertical;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: max(16px, 1.05rem);
+  line-height: 1.4;
+}
+
+textarea:focus {
+  border-bottom-width: 2px;
+}
+
+.check {
+  display: flex;
+  gap: 0.55rem;
+  align-items: flex-start;
+  margin: 0.85rem 0 0;
+  font-size: 1.02rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.check input {
+  margin-top: 0.3rem;
+}
+
+.batch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-top: 1.05rem;
+}
+
+.batch-items {
+  margin: 0.9rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.batch-items li {
+  padding: 0.7rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.batch-item-title {
+  margin: 0;
+  font-weight: 560;
+}
+
+.batch-item-meta {
+  margin: 0.2rem 0 0;
+  color: var(--ink-soft);
+  font-size: 0.98rem;
+}
+
 .colophon {
   margin-top: 2.4rem;
 }

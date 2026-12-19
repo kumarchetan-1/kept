@@ -684,10 +684,168 @@ function imageCaption(image) {
     );
   }
 
+  const batchForm = document.querySelector("#batch-form");
+  const batchUrls = document.querySelector("#batch-urls");
+  const batchPlaylist = document.querySelector("#batch-playlist");
+  const batchAudio = document.querySelector("#batch-audio");
+  const batchLookUp = document.querySelector("#batch-look-up");
+  const batchDownload = document.querySelector("#batch-download");
+  const batchStatus = document.querySelector("#batch-status");
+  const batchItems = document.querySelector("#batch-items");
+  const batchZip = document.querySelector("#batch-zip");
+  let batchBusy = false;
+
+  function batchLines() {
+    return String(batchUrls.value || "")
+      .split(/\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+  }
+
+  function setBatchStatus(message, isError) {
+    batchStatus.textContent = message;
+    batchStatus.classList.toggle("is-error", Boolean(isError));
+  }
+
+  function renderBatchItems(items) {
+    const rows = Array.isArray(items) ? items : [];
+    batchItems.replaceChildren();
+    rows.forEach((item, index) => {
+      const row = el("li");
+      const title = asText(item.title) || asText(item.url) || `Item ${index + 1}`;
+      row.append(el("p", "batch-item-title", title));
+      const bits = [
+        asText(item.status) || "queued",
+        asText(item.platform_label) || asText(item.platform),
+        asText(item.kind),
+        asText(item.error),
+        asText(item.filename),
+      ].filter(Boolean);
+      row.append(el("p", "batch-item-meta", bits.join(" · ")));
+      batchItems.append(row);
+    });
+  }
+
+  async function pollBatchInspect(batchId) {
+    const started = Date.now();
+    while (Date.now() - started < 20 * 60 * 1000) {
+      const response = await fetch(`/api/batch/${encodeURIComponent(batchId)}`, requestInit("GET", undefined, 15000));
+      const body = await readBody(response);
+      if (!response.ok || !body || typeof body !== "object") {
+        setBatchStatus(formatProblem(body, "Could not check the batch."), true);
+        return null;
+      }
+      renderBatchItems(body.items);
+      if (body.warning) setBatchStatus(String(body.warning), false);
+      if (body.status === "done" || body.status === "error") return body;
+      setBatchStatus("Looking up the batch…", false);
+      await sleep(800);
+    }
+    setBatchStatus("The batch lookup is still running.", false);
+    return null;
+  }
+
+  async function pollBatchDownload(jobId) {
+    const started = Date.now();
+    while (Date.now() - started < 20 * 60 * 1000) {
+      const response = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, requestInit("GET", undefined, 15000));
+      const body = await readBody(response);
+      if (!response.ok || !body || typeof body !== "object") {
+        setBatchStatus(formatProblem(body, "Could not check the batch download."), true);
+        return;
+      }
+      renderBatchItems(body.items);
+      const status = typeof body.status === "string" ? body.status.toLowerCase() : "";
+      if (status === "queued" || status === "running") {
+        setBatchStatus(status === "queued" ? "Batch download queued." : "Saving the batch…", false);
+      } else if (status === "done") {
+        const warning = asText(body.warning);
+        setBatchStatus(warning ? `Batch saved. ${warning}` : "Batch saved.", false);
+        batchZip.hidden = false;
+        batchZip.replaceChildren();
+        const link = el("a", null, "Download ZIP of the successful files");
+        link.href = `/api/jobs/${encodeURIComponent(jobId)}/file`;
+        batchZip.append(link);
+        return;
+      } else if (status === "error") {
+        setBatchStatus(jobError(body), true);
+        return;
+      }
+      await sleep(800);
+    }
+    setBatchStatus("The batch download is still running. Files are removed after 30 minutes.", false);
+  }
+
+  async function startBatch(download) {
+    const urls = batchLines();
+    if (!urls.length) {
+      setBatchStatus("Paste a YouTube playlist, or a list of media links, one URL per line.", true);
+      batchUrls.focus();
+      return;
+    }
+    batchBusy = true;
+    batchLookUp.disabled = true;
+    batchDownload.disabled = true;
+    batchZip.hidden = true;
+    batchZip.textContent = "";
+    setBatchStatus(download ? "Starting the batch download…" : "Looking up the batch…", false);
+    const payload = {
+      urls,
+      playlist: Boolean(batchPlaylist.checked),
+      audio_only: Boolean(batchAudio.checked),
+    };
+    try {
+      if (!download) {
+        const response = await fetch("/api/batch/inspect", requestInit("POST", payload, 60000));
+        const body = await readBody(response);
+        if (!response.ok || !body || typeof body !== "object" || body.id == null) {
+          setBatchStatus(formatProblem(body, "The batch could not be read."), true);
+          return;
+        }
+        renderBatchItems(body.items);
+        if (body.warning) setBatchStatus(String(body.warning), false);
+        const finished = body.status === "done" || body.status === "error" ? body : await pollBatchInspect(body.id);
+        if (!finished) return;
+        renderBatchItems(finished.items);
+        const failed = list(finished.items).filter((item) => item && item.status === "error").length;
+        const found = list(finished.items).filter((item) => item && item.status === "ok").length;
+        const warning = asText(finished.warning);
+        const summary = `Looked up ${found} item${found === 1 ? "" : "s"}${failed ? `, ${failed} failed` : ""}.`;
+        setBatchStatus(warning ? `${summary} ${warning}` : summary, failed > 0 && found === 0);
+        return;
+      }
+      const response = await fetch("/api/batch/download", requestInit("POST", payload, 60000));
+      const body = await readBody(response);
+      if (!response.ok || !body || typeof body !== "object" || body.job_id == null) {
+        setBatchStatus(formatProblem(body, "The batch download did not start."), true);
+        return;
+      }
+      if (body.warning) setBatchStatus(String(body.warning), false);
+      await pollBatchDownload(body.job_id);
+    } catch (error) {
+      setBatchStatus(isTimeout(error) ? "The batch request timed out." : "Could not reach Kept.", true);
+    } finally {
+      batchBusy = false;
+      batchLookUp.disabled = false;
+      batchDownload.disabled = false;
+    }
+  }
+
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     if (lookupBusy) return;
     lookup(urlInput.value);
+  });
+
+  batchForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (batchBusy) return;
+    startBatch(false);
+  });
+
+  batchDownload.addEventListener("click", () => {
+    if (batchBusy) return;
+    startBatch(true);
   });
 
   urlInput.addEventListener("input", () => {

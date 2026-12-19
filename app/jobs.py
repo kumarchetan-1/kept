@@ -27,7 +27,7 @@ DownloadAction = Literal["file", "audio", "zip", "pdf"]
 AudioMode = Literal["mp3", "original"]
 _FILENAME = re.compile(r"[^A-Za-z0-9._-]+")
 _lock = threading.Lock()
-_jobs: dict[str, "Job"] = {}
+_jobs: dict[str, "Job | BatchJob"] = {}
 
 
 class Job:
@@ -107,12 +107,16 @@ def enqueue(
         raise KeyError(manifest_id)
     audio_mode: AudioMode = audio or "original"
     job = Job(manifest, action, index, height, audio_mode)
-    with _lock:
-        _jobs[job.id] = job
+    store_job(job)
     return job
 
 
-def get_job(job_id: str) -> Job | None:
+def store_job(job: "Job | BatchJob") -> None:
+    with _lock:
+        _jobs[job.id] = job
+
+
+def get_job(job_id: str) -> "Job | BatchJob | None":
     with _lock:
         return _jobs.get(job_id)
 
@@ -143,6 +147,12 @@ async def cleaner() -> None:
 def run_job(job_id: str) -> None:
     job = get_job(job_id)
     if job is None:
+        return
+    if isinstance(job, BatchJob):
+        # batch_jobs imports jobs, so this import stays inside the worker path.
+        from app.batch_jobs import run_batch_job
+
+        run_batch_job(job)
         return
     job.mark_running()
     try:
@@ -475,6 +485,105 @@ def safe_filename(name: str, default: str = "download") -> str:
         else:
             cleaned = cleaned[:120]
     return cleaned
+
+
+def start_manifest_download(
+    manifest: Manifest,
+    action: DownloadAction,
+    index: int | None,
+    height: int | None,
+    audio: AudioMode | None,
+) -> Job:
+    """Run one listing download on this thread and return the finished job."""
+    audio_mode: AudioMode = audio or "original"
+    job = Job(manifest, action, index, height, audio_mode)
+    store_job(job)
+    run_job(job.id)
+    return job
+
+
+class BatchJob:
+    def __init__(
+        self,
+        urls: list[str],
+        *,
+        mark_as_playlist: bool,
+        audio_only: bool,
+        audio_mode: AudioMode,
+        truncated: bool,
+        warning: str | None,
+    ) -> None:
+        self.id = uuid.uuid4().hex
+        self.created = time.time()
+        self.status = "queued"
+        self.progress = 0.0
+        self.error: str | None = None
+        self.filename: str | None = None
+        self.path: Path | None = None
+        self.urls = list(urls)
+        self.mark_as_playlist = mark_as_playlist
+        self.audio_only = audio_only
+        self.audio_mode: AudioMode = audio_mode
+        self.truncated = truncated
+        self.warning = warning
+        self.items: list[dict] = [
+            {
+                "url": url,
+                "status": "queued",
+                "title": None,
+                "platform": None,
+                "kind": None,
+                "error": None,
+                "filename": None,
+            }
+            for url in self.urls
+        ]
+        self._lock = threading.Lock()
+
+    def public(self) -> dict:
+        with self._lock:
+            return {
+                "status": self.status,
+                "progress": self.progress,
+                "error": self.error,
+                "filename": self.filename,
+                "kind": "batch",
+                "truncated": self.truncated,
+                "warning": self.warning,
+                "items": [dict(item) for item in self.items],
+            }
+
+    def mark_running(self) -> None:
+        with self._lock:
+            self.status = "running"
+            if self.progress < 0.01:
+                self.progress = 0.01
+
+    def set_progress(self, value: float) -> None:
+        bounded = min(0.99, max(0.0, value))
+        with self._lock:
+            if bounded > self.progress and self.status == "running":
+                self.progress = bounded
+
+    def set_item(self, index: int, **fields: object) -> None:
+        with self._lock:
+            if 0 <= index < len(self.items):
+                self.items[index].update(fields)
+
+    def mark_done(self, path: Path, filename: str) -> None:
+        with self._lock:
+            self.status = "done"
+            self.progress = 1.0
+            self.error = None
+            self.path = path
+            self.filename = filename
+
+    def mark_error(self, message: str) -> None:
+        with self._lock:
+            if self.status == "done":
+                return
+            self.status = "error"
+            self.error = message
 
 
 def start_workers(queue: asyncio.Queue[str]) -> list[asyncio.Task[None]]:

@@ -72,6 +72,53 @@ def is_youtube_collection(url: str) -> bool:
     )
 
 
+def is_youtube_playlist(url: str) -> bool:
+    """True for a YouTube playlist URL that should expand to its entries."""
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower().rstrip(".")
+    youtube = any(
+        _matches(host, domain)
+        for domain in ("youtube.com", "youtu.be", "youtube-nocookie.com")
+    )
+    if not youtube:
+        return False
+    path = parts.path or "/"
+    query = parse_qs(parts.query)
+    list_ids = [value for value in query.get("list", []) if value.strip()]
+    if path == "/playlist" or path.startswith("/playlist/"):
+        return True
+    if not list_ids or "v" in query:
+        return False
+    if _matches(host, "youtu.be") and path not in {"", "/"}:
+        return False
+    if path == "/watch" or path.startswith("/shorts/") or path.startswith("/embed/") or path.startswith("/live/"):
+        return False
+    return True
+
+
+def is_youtube_watch_with_playlist(url: str) -> bool:
+    """True for a YouTube watch URL that also carries a playlist id."""
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower().rstrip(".")
+    youtube = any(
+        _matches(host, domain)
+        for domain in ("youtube.com", "youtu.be", "youtube-nocookie.com")
+    )
+    if not youtube:
+        return False
+    query = parse_qs(parts.query)
+    list_ids = [value for value in query.get("list", []) if value.strip()]
+    if not list_ids:
+        return False
+    video_ids = [value for value in query.get("v", []) if value.strip()]
+    if video_ids:
+        return True
+    path = (parts.path or "/").rstrip("/")
+    if _matches(host, "youtu.be") and path not in {"", "/"}:
+        return True
+    return path.startswith("/shorts/") or path.startswith("/embed/") or path.startswith("/live/")
+
+
 def _matches(host: str, domain: str) -> bool:
     return host == domain or host.endswith("." + domain)
 
