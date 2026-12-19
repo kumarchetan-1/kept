@@ -306,7 +306,7 @@ async def llms_txt() -> PlainTextResponse:
 async def root() -> FileResponse:
     index = config.static_dir() / "index.html"
     if index.is_file():
-        return FileResponse(index)
+        return FileResponse(index, headers={"Cache-Control": "no-cache"})
     raise HTTPException(status_code=404, detail="Frontend is not available yet")
 
 
@@ -332,7 +332,10 @@ async def static_asset(asset_path: str) -> FileResponse:
         raise HTTPException(status_code=404, detail="Not found") from exc
     if not candidate.is_file():
         raise HTTPException(status_code=404, detail="Not found")
-    return FileResponse(candidate)
+    headers = {}
+    if candidate.suffix.lower() in {".js", ".css", ".html"}:
+        headers["Cache-Control"] = "no-cache"
+    return FileResponse(candidate, headers=headers)
 
 
 def _finished_job(job_id: str) -> Job | BatchJob:

@@ -41,6 +41,7 @@ def test_openapi_and_llms_txt_are_published():
     assert "Batch download" in home.text
     assert "YouTube playlist" in home.text
     assert "one URL per line" in home.text
+    assert "app.js?v=batch1" in home.text
 
 
 def test_mcp_http_lists_tools_without_trailing_slash():

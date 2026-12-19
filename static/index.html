@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,560;6..72,650&amp;display=swap">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=batch1">
 </head>
 <body>
   <div class="sheet">
@@ -64,7 +64,7 @@
         <p class="eyebrow">Bulk work</p>
         <h2 id="batch-title">Batch download</h2>
         <p class="lede batch-lede">This section is for bulk work. Paste a YouTube playlist, or a list of media links, one URL per line. A batch looks up and saves at most 25 items. If a playlist is longer, only the first 25 are used, and this page will say so. Playlist videos download as the best quality up to 720p unless you choose audio only.</p>
-        <form id="batch-form" class="slip">
+        <form id="batch-form" class="slip" action="/" method="post">
           <div class="slip-row batch-row">
             <label for="batch-urls">Playlists and lists</label>
             <textarea id="batch-urls" name="urls" rows="6" spellcheck="false" placeholder="One URL per line, or a YouTube playlist"></textarea>
@@ -95,6 +95,6 @@
       <p class="credit">Marks are from Simple Icons.</p>
     </footer>
   </div>
-  <script src="app.js"></script>
+  <script src="app.js?v=batch1"></script>
 </body>
 </html>
