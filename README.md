@@ -66,3 +66,22 @@ docker compose up --build
 ```
 
 The `kept` service listens on port 8080 and stores files in the `kept-data` volume mounted at `/data`. To send cookies, uncomment the `COOKIES_FILE` environment entry and the cookies file mount in `docker-compose.yml`.
+
+## CI/CD
+
+GitHub Actions runs on pull requests and on pushes to `main`.
+
+On a pull request, the workflow installs Python dependencies, installs ffmpeg, and runs pytest. Pull requests do not deploy.
+
+On a push to `main`, the same tests run first. If they pass, the workflow deploys the app to Fly with `flyctl deploy --remote-only`.
+
+Deploy needs the `FLY_API_TOKEN` repository secret.
+
+Watch a run with:
+
+```bash
+gh run list
+```
+
+The live app is https://kept-amber-pine-1684.fly.dev/.
+
