@@ -38,10 +38,11 @@ def test_openapi_and_llms_txt_are_published():
     assert "/api/batch/inspect" in text
     assert "Rate limit" in text
     assert home.status_code == 200
-    assert "Batch download" in home.text
+    assert "Save a public post" in home.text
+    assert "Playlist or a list of media links" in home.text
     assert "YouTube playlist" in home.text
     assert "one URL per line" in home.text
-    assert "app.js?v=batch1" in home.text
+    assert "app.js?v=product1" in home.text
 
 
 def test_mcp_http_lists_tools_without_trailing_slash():

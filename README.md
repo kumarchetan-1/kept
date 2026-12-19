@@ -31,7 +31,7 @@ Instagram and LinkedIn sometimes refuse anonymous requests. Set `COOKIES_FILE` t
 
 ## Batch
 
-The page has a **Batch download** section at the bottom. It accepts a YouTube playlist, or a list of media links, one URL per line. A batch saves at most 25 items. If a playlist is longer, only the first 25 are used. Playlist videos download as the best quality up to 720p unless you choose audio only. One failed item does not cancel the rest. Successful files are packed into a ZIP.
+The page has a **Playlist or a list of media links** section at the bottom. It accepts a YouTube playlist, or a list of media links, one URL per line. A batch saves at most 25 items. If a playlist is longer, only the first 25 are used. Playlist videos download as the best quality up to 720p unless you choose audio only. One failed item does not cancel the rest. Successful files are packed into a ZIP.
 
 - `POST /api/batch/inspect` with `{"urls": ["https://…", "https://…"]}` or a single playlist URL in `url`
 - `GET /api/batch/{batch_id}` for per-item inspect status
