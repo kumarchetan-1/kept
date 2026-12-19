@@ -852,6 +852,19 @@ function imageCaption(image) {
     urlInput.removeAttribute("aria-invalid");
   });
 
+  document.addEventListener("paste", (event) => {
+    const target = event.target;
+    if (target === urlInput || target === batchUrls) return;
+    if (target instanceof HTMLElement && (target.closest("textarea") || target.isContentEditable)) return;
+    const text = event.clipboardData ? event.clipboardData.getData("text") : "";
+    const parsed = parsePublicUrl(text);
+    if (!parsed) return;
+    event.preventDefault();
+    urlInput.value = parsed;
+    urlInput.removeAttribute("aria-invalid");
+    urlInput.focus();
+  });
+
   result.addEventListener("click", onResultClick);
   loadHealth();
 })();

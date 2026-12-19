@@ -38,11 +38,38 @@ def test_openapi_and_llms_txt_are_published():
     assert "/api/batch/inspect" in text
     assert "Rate limit" in text
     assert home.status_code == 200
-    assert "Save a public post" in home.text
+    assert "Paste a public link" in home.text
     assert "Playlist or a list of media links" in home.text
     assert "YouTube playlist" in home.text
     assert "one URL per line" in home.text
-    assert "app.js?v=product1" in home.text
+    assert "app.js?v=glass1" in home.text
+    assert "styles.css?v=glass1" in home.text
+    assert "tinypng" not in home.text.lower()
+    assert "panda" not in home.text.lower()
+    assert 'src="logos/youtube.svg"' in home.text
+    assert 'src="logos/instagram.svg"' in home.text
+    assert 'src="logos/web.svg"' in home.text
+    with TestClient(app) as client:
+        for name in (
+            "youtube",
+            "instagram",
+            "tiktok",
+            "x",
+            "facebook",
+            "linkedin",
+            "reddit",
+            "pinterest",
+            "vimeo",
+            "twitch",
+            "soundcloud",
+            "threads",
+            "bluesky",
+            "snapchat",
+            "web",
+        ):
+            logo = client.get(f"/logos/{name}.svg")
+            assert logo.status_code == 200
+            assert "svg" in logo.headers.get("content-type", "")
 
 
 def test_mcp_http_lists_tools_without_trailing_slash():
