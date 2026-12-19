@@ -6,13 +6,14 @@ from contextlib import asynccontextmanager
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, PlainTextResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response
 from pydantic import BaseModel
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app import config
 from app.engines import EngineError, tool_status
 from app.jobs import BatchJob, Job, cleaner, enqueue, get_job, start_workers
+from app.llms import llms_text, llms_wants_html
 from app.manifest import get_manifest
 from app.mcp_server import McpHttpApp, disable_inprocess, enable_inprocess, mcp
 from app.safety import PreviewError, UnsafeUrl, read_preview
@@ -297,9 +298,24 @@ async def preview_index(manifest_id: str, index: int) -> Response:
     return await _preview_response(source)
 
 
-@app.get("/llms.txt")
-async def llms_txt() -> PlainTextResponse:
-    return PlainTextResponse(_llms_text(), media_type="text/plain; charset=utf-8")
+@app.api_route("/llms.txt", methods=["GET", "HEAD"], include_in_schema=False)
+async def llms_txt(request: Request) -> Response:
+    headers = {"Vary": "Accept", "Cache-Control": "no-cache"}
+    if llms_wants_html(request):
+        page = config.static_dir() / "llms.html"
+        if not page.is_file():
+            raise HTTPException(status_code=404, detail="Model notes are not available yet")
+        if request.method == "HEAD":
+            return HTMLResponse("", headers=headers)
+        return FileResponse(
+            page,
+            media_type="text/html; charset=utf-8",
+            headers=headers,
+        )
+    body = llms_text()
+    if request.method == "HEAD":
+        return PlainTextResponse("", media_type="text/plain; charset=utf-8", headers=headers)
+    return PlainTextResponse(body, media_type="text/plain; charset=utf-8", headers=headers)
 
 
 @app.get("/")
@@ -390,54 +406,3 @@ def _ffmpeg_status(value: object) -> str | bool:
         return value
     return False
 
-
-def _llms_text() -> str:
-    base = "https://kept-amber-pine-1684.fly.dev"
-    return f"""# Kept
-
-Kept saves public media from a URL. Any model can use the HTTP API or MCP tools without the HTML page.
-
-Base URL: {base}
-
-No API key is required for this public demo. Rate limit: {config.RATE_LIMIT_REQUESTS} requests per {int(config.RATE_LIMIT_WINDOW_SECONDS)} seconds per client address. Public http and https URLs only. The same SSRF rules as the website apply. This service does not collect cookies from visitors.
-
-OpenAPI: {base}/openapi.json
-MCP over HTTP: {base}/mcp
-Local MCP: KEPT_BASE_URL={base} python -m app.mcp_server
-
-## Single link
-
-POST {base}/api/inspect
-Example JSON body:
-{{"url": "https://soundcloud.com/forss/flickermood"}}
-
-POST {base}/api/download
-Example JSON body:
-{{"manifest_id": "<id from inspect>", "action": "file"}}
-
-GET {base}/api/jobs/{{job_id}}
-GET {base}/api/jobs/{{job_id}}/file
-
-## Batch
-
-A batch accepts a YouTube playlist or a list of media URLs. Cap: {config.BATCH_CAP} items. If a playlist is longer, only the first {config.BATCH_CAP} are processed and the response says so. Playlist videos download as the best video up to 720p unless audio_only is true. One failed item does not cancel the rest.
-
-POST {base}/api/batch/inspect
-Example JSON body:
-{{"urls": ["https://soundcloud.com/forss/flickermood", "https://upload.wikimedia.org/wikipedia/commons/4/47/PNG_transparency_demonstration_1.png"]}}
-
-A single playlist URL is also accepted:
-{{"url": "https://www.youtube.com/playlist?list=PLxxxxxxxx"}}
-
-GET {base}/api/batch/{{batch_id}}
-
-POST {base}/api/batch/download
-Example JSON body:
-{{"urls": ["https://soundcloud.com/forss/flickermood"], "audio_only": false}}
-
-## MCP tools
-
-inspect_url, download_url, inspect_batch, download_batch
-
-Each tool returns structured JSON with title, platform, kind, job id, file URL, and per-item errors when they apply.
-"""

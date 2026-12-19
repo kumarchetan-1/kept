@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#f6f8fb">
+  <title>Kept for models</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%231f7a8c'/%3E%3Cpath fill='%23fff' d='M9 8.5h5.2v15H9zm8.2 0H23v6.2h-5.8zm0 8.8H23V23.5h-5.8z'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&amp;display=swap">
+  <link rel="stylesheet" href="/styles.css?v=docs1">
+  <link rel="alternate" type="text/plain" href="/llms.txt?raw=1" title="Raw llms.txt">
+  <link rel="alternate" type="application/json" href="/openapi.json" title="OpenAPI">
+</head>
+<body class="docs-page">
+  <a class="skip" href="#docs">Skip to the notes</a>
+  <header class="topbar">
+    <a class="brand" href="/">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+        <rect width="32" height="32" rx="10" fill="currentColor"></rect>
+        <path fill="#fff" d="M9 8.5h5.2v15H9zm8.2 0H23v6.2h-5.8zm0 8.8H23V23.5h-5.8z"></path>
+      </svg>
+      Kept
+    </a>
+    <nav aria-label="Page">
+      <a href="/">Save a link</a>
+      <a href="/#batch">Batch</a>
+      <a href="/llms.txt" aria-current="page">For models</a>
+    </nav>
+  </header>
+
+  <main id="docs" class="docs">
+    <div class="docs-wash" aria-hidden="true">
+      <span class="blob blob-a"></span>
+      <span class="blob blob-b"></span>
+      <span class="blob blob-c"></span>
+    </div>
+
+    <p class="docs-kicker">Model notes</p>
+    <h1>Kept for models</h1>
+    <p class="docs-lede">Kept saves public media from a URL. Any model can use the HTTP API or MCP tools without the HTML page.</p>
+
+    <section class="docs-panel glass" aria-labelledby="about-title">
+      <h2 id="about-title">What Kept does</h2>
+      <p>Paste a public http or https link and Kept finds the video, the audio, or the carousel. The same inspect and download flow is available as JSON, so a model does not need this website.</p>
+      <dl class="docs-meta">
+        <div>
+          <dt>Base URL</dt>
+          <dd><a href="https://kept-amber-pine-1684.fly.dev">https://kept-amber-pine-1684.fly.dev</a></dd>
+        </div>
+        <div>
+          <dt>API key</dt>
+          <dd>None. This public demo does not require a key.</dd>
+        </div>
+        <div>
+          <dt>Rate limit</dt>
+          <dd>60 requests per 60 seconds per client address.</dd>
+        </div>
+      </dl>
+      <p class="docs-links">
+        <a href="/llms.txt?raw=1">Raw llms.txt</a>
+        <a href="/openapi.json">OpenAPI JSON</a>
+        <a href="/mcp">MCP over HTTP</a>
+      </p>
+    </section>
+
+    <section class="docs-panel glass" id="single" aria-labelledby="single-title">
+      <h2 id="single-title">Single link</h2>
+      <p>Inspect one public URL, then start a download from the listing id. Send <code>Content-Type: application/json</code>.</p>
+
+      <article class="endpoint">
+        <p class="endpoint-line"><span class="method">POST</span> <code>/api/inspect</code></p>
+        <p>Returns <code>id</code>, <code>platform</code>, <code>kind</code>, <code>title</code>, and the available video, audio, images, or clips.</p>
+        <p class="code-label">Example JSON body</p>
+        <pre><code>{
+  "url": "https://soundcloud.com/forss/flickermood"
+}</code></pre>
+      </article>
+
+      <article class="endpoint">
+        <p class="endpoint-line"><span class="method">POST</span> <code>/api/download</code></p>
+        <p><code>action</code> is <code>file</code>, <code>audio</code>, <code>zip</code>, or <code>pdf</code>. Optional fields: <code>index</code>, <code>height</code>, and <code>audio</code> (<code>mp3</code> or <code>original</code>). Returns <code>job_id</code>.</p>
+        <p class="code-label">Example JSON body</p>
+        <pre><code>{
+  "manifest_id": "&lt;id from inspect&gt;",
+  "action": "file"
+}</code></pre>
+      </article>
+    </section>
+
+    <section class="docs-panel glass" id="batch" aria-labelledby="batch-title">
+      <h2 id="batch-title">Batch</h2>
+      <p>A batch accepts a YouTube playlist or a list of media URLs. Cap: 25 items. If a playlist is longer, only the first 25 are processed and the response says so. Playlist videos download as the best video up to 720p unless <code>audio_only</code> is true. One failed item does not cancel the rest. Successful files arrive as a ZIP.</p>
+
+      <article class="endpoint">
+        <p class="endpoint-line"><span class="method">POST</span> <code>/api/batch/inspect</code></p>
+        <p>Optional fields: <code>text</code>, <code>playlist</code>, <code>audio_only</code>, and <code>audio</code>.</p>
+        <p class="code-label">Example JSON body</p>
+        <pre><code>{
+  "urls": [
+    "https://soundcloud.com/forss/flickermood",
+    "https://upload.wikimedia.org/wikipedia/commons/4/47/PNG_transparency_demonstration_1.png"
+  ]
+}</code></pre>
+        <p class="code-label">A single playlist URL is also accepted</p>
+        <pre><code>{
+  "url": "https://www.youtube.com/playlist?list=PLxxxxxxxx"
+}</code></pre>
+      </article>
+
+      <article class="endpoint">
+        <p class="endpoint-line"><span class="method">GET</span> <code>/api/batch/{batch_id}</code></p>
+        <p>Per-item inspect status for a batch that is still running or already done.</p>
+      </article>
+
+      <article class="endpoint">
+        <p class="endpoint-line"><span class="method">POST</span> <code>/api/batch/download</code></p>
+        <p>Returns <code>job_id</code>, <code>truncated</code>, <code>warning</code>, <code>cap</code>, and <code>count</code>.</p>
+        <p class="code-label">Example JSON body</p>
+        <pre><code>{
+  "urls": ["https://soundcloud.com/forss/flickermood"],
+  "audio_only": false
+}</code></pre>
+      </article>
+    </section>
+
+    <section class="docs-panel glass" id="jobs" aria-labelledby="jobs-title">
+      <h2 id="jobs-title">Jobs</h2>
+      <p>Poll a job until <code>status</code> is <code>done</code> or <code>error</code>, then fetch the file.</p>
+
+      <article class="endpoint">
+        <p class="endpoint-line"><span class="method">GET</span> <code>/api/jobs/{job_id}</code></p>
+        <p>Returns <code>status</code>, <code>progress</code>, <code>error</code>, and <code>filename</code>. Status is <code>queued</code>, <code>running</code>, <code>done</code>, or <code>error</code>. Batch jobs also return <code>kind</code>, <code>truncated</code>, <code>warning</code>, and <code>items</code>.</p>
+      </article>
+
+      <article class="endpoint">
+        <p class="endpoint-line"><span class="method">GET</span> <code>/api/jobs/{job_id}/file</code></p>
+        <p>The finished file, available when status is <code>done</code>.</p>
+      </article>
+    </section>
+
+    <section class="docs-panel glass" id="mcp" aria-labelledby="mcp-title">
+      <h2 id="mcp-title">MCP</h2>
+      <p>Connect a model to <a href="https://kept-amber-pine-1684.fly.dev/mcp">https://kept-amber-pine-1684.fly.dev/mcp</a>. For a local stdio server:</p>
+      <pre><code>KEPT_BASE_URL=https://kept-amber-pine-1684.fly.dev python -m app.mcp_server</code></pre>
+      <ul class="tool-list">
+        <li>
+          <h3>inspect_url</h3>
+          <p>Inspect one public media URL. Argument: <code>url</code>.</p>
+        </li>
+        <li>
+          <h3>download_url</h3>
+          <p>Inspect one URL, download it, and return the job id and file URL. Arguments: <code>url</code>, optional <code>audio_only</code>, optional <code>height</code>.</p>
+        </li>
+        <li>
+          <h3>inspect_batch</h3>
+          <p>Inspect a YouTube playlist or a list of media URLs. Caps a batch at 25 items. Arguments: <code>urls</code>, <code>url</code>, <code>playlist</code>.</p>
+        </li>
+        <li>
+          <h3>download_batch</h3>
+          <p>Download a playlist or URL list. One failure does not cancel the rest. Returns a ZIP of successes. Arguments: <code>urls</code>, <code>url</code>, <code>playlist</code>, <code>audio_only</code>.</p>
+        </li>
+      </ul>
+      <p>Each tool returns structured JSON with title, platform, kind, job id, file URL, and per-item errors when they apply.</p>
+    </section>
+
+    <section class="docs-panel glass" id="limits" aria-labelledby="limits-title">
+      <h2 id="limits-title">Limits</h2>
+      <ul class="limit-list">
+        <li>Rate limit: 60 requests per 60 seconds per client address.</li>
+        <li>A single inspect lists at most 20 items.</li>
+        <li>A batch saves at most 25 items.</li>
+        <li>Playlist batch videos download up to 720p unless audio only.</li>
+        <li>Listings and files expire after 30 minutes.</li>
+        <li>A download stops around 800 MB.</li>
+        <li>Public http and https URLs only. The same SSRF rules as the website apply.</li>
+        <li>This service does not collect cookies from visitors.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="colophon">
+    <p class="responsibility">You are responsible for having the right to save the content. Files are removed after 30 minutes. Private posts are not collected.</p>
+    <p class="credit">Models should fetch <a href="/llms.txt?raw=1">/llms.txt</a> as markdown. This page is the same notes for people.</p>
+  </footer>
+</body>
+</html>

@@ -37,6 +37,7 @@ def test_openapi_and_llms_txt_are_published():
     assert "https://kept-amber-pine-1684.fly.dev" in text
     assert "/api/batch/inspect" in text
     assert "Rate limit" in text
+    assert llms.headers["content-type"].startswith("text/plain")
     assert home.status_code == 200
     assert "Paste a public link" in home.text
     assert "Playlist or a list of media links" in home.text
@@ -70,6 +71,66 @@ def test_openapi_and_llms_txt_are_published():
             logo = client.get(f"/logos/{name}.svg")
             assert logo.status_code == 200
             assert "svg" in logo.headers.get("content-type", "")
+
+
+def test_llms_txt_raw_markdown_headings_and_content_type():
+    with TestClient(app) as client:
+        raw = client.get("/llms.txt")
+        plain = client.get("/llms.txt", headers={"Accept": "text/plain"})
+        markdown = client.get("/llms.txt", headers={"Accept": "text/markdown"})
+        forced = client.get("/llms.txt?raw=1", headers={"Accept": "text/html"})
+        head = client.head("/llms.txt")
+    for response in (raw, plain, markdown, forced):
+        assert response.status_code == 200
+        content_type = response.headers["content-type"]
+        assert "text/plain" in content_type or "markdown" in content_type
+        assert "text/html" not in content_type
+        text = response.text
+        assert text.startswith("# Kept\n")
+        assert "\n> " in text
+        assert "## Single link" in text
+        assert "## Batch" in text
+        assert "## Jobs" in text
+        assert "## MCP" in text
+        assert "## Limits" in text
+        assert "https://kept-amber-pine-1684.fly.dev/api/inspect" in text
+        assert "https://kept-amber-pine-1684.fly.dev/openapi.json" in text
+        assert "<html" not in text.lower()
+    assert head.status_code == 200
+    head_type = head.headers["content-type"]
+    assert "text/plain" in head_type or "markdown" in head_type
+
+
+def test_llms_txt_serves_html_when_browser_asks():
+    with TestClient(app) as client:
+        response = client.get("/llms.txt", headers={"Accept": "text/html"})
+        head = client.head("/llms.txt", headers={"Accept": "text/html"})
+        browser = client.get(
+            "/llms.txt",
+            headers={
+                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+            },
+        )
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    page = response.text
+    assert "<html" in page.lower()
+    assert "Kept for models" in page
+    assert "What Kept does" in page
+    assert "/api/inspect" in page
+    assert "/api/batch/inspect" in page
+    assert "/api/jobs/{job_id}" in page
+    assert "inspect_url" in page
+    assert "download_batch" in page
+    assert "Rate limit" in page
+    assert 'href="/llms.txt?raw=1"' in page
+    assert 'href="/openapi.json"' in page
+    assert "glass" in page
+    assert head.status_code == 200
+    assert head.headers["content-type"].startswith("text/html")
+    assert browser.status_code == 200
+    assert browser.headers["content-type"].startswith("text/html")
+    assert "Single link" in browser.text
 
 
 def test_mcp_http_lists_tools_without_trailing_slash():
