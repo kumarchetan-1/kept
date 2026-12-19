@@ -44,7 +44,14 @@ def test_openapi_and_llms_txt_are_published():
     assert "YouTube playlist" in home.text
     assert "one URL per line" in home.text
     assert "app.js?v=glass1" in home.text
-    assert "styles.css?v=glass1" in home.text
+    assert "styles.css?v=legal1" in home.text
+    assert "Kept is a product of" in home.text
+    assert "Chetaverse Consulting" in home.text
+    assert 'href="https://chetaverseconsulting.com"' in home.text
+    assert 'href="/privacy"' in home.text
+    assert 'href="/terms"' in home.text
+    assert 'href="/disclaimer"' in home.text
+    assert 'href="/contact"' in home.text
     assert "tinypng" not in home.text.lower()
     assert "panda" not in home.text.lower()
     assert 'src="logos/youtube.svg"' in home.text
@@ -131,6 +138,53 @@ def test_llms_txt_serves_html_when_browser_asks():
     assert browser.status_code == 200
     assert browser.headers["content-type"].startswith("text/html")
     assert "Single link" in browser.text
+    assert "Kept is a product of" in browser.text
+    assert "Chetaverse Consulting" in browser.text
+    assert 'href="https://chetaverseconsulting.com"' in browser.text
+    assert 'href="/privacy"' in browser.text
+    assert 'href="/terms"' in browser.text
+    assert 'href="/disclaimer"' in browser.text
+    assert 'href="/contact"' in browser.text
+
+
+def test_legal_pages_and_footer_routes_return_html():
+    pages = {
+        "/privacy": "Privacy Policy",
+        "/terms": "Terms of Use",
+        "/disclaimer": "Disclaimer",
+        "/contact": "Contact",
+    }
+    with TestClient(app) as client:
+        home = client.get("/")
+        docs = client.get("/llms.txt", headers={"Accept": "text/html"})
+        for path, heading in pages.items():
+            response = client.get(path)
+            head = client.head(path)
+            assert response.status_code == 200
+            assert head.status_code == 200
+            assert response.headers["content-type"].startswith("text/html")
+            assert heading in response.text
+            assert "Kept is a product of" in response.text
+            assert "Chetaverse Consulting" in response.text
+            assert 'href="https://chetaverseconsulting.com"' in response.text
+        privacy = client.get("/privacy").text
+        terms = client.get("/terms").text
+        disclaimer = client.get("/disclaimer").text
+        contact = client.get("/contact").text
+    assert home.status_code == 200
+    assert "Kept is a product of" in home.text
+    assert "Chetaverse Consulting" in home.text
+    assert docs.status_code == 200
+    assert "Kept is a product of" in docs.text
+    assert "Chetaverse Consulting" in docs.text
+    assert "30 minutes" in privacy
+    assert "does not ask for social passwords" in privacy.lower()
+    assert "not a substitute for legal advice" in privacy.lower()
+    assert "30 minutes" in terms
+    assert "right to save" in terms.lower()
+    assert "not a substitute for legal advice" in terms.lower()
+    assert "anonymous" in disclaimer.lower()
+    assert "https://chetaverseconsulting.com" in contact
 
 
 def test_mcp_http_lists_tools_without_trailing_slash():

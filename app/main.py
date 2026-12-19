@@ -35,6 +35,16 @@ _RESERVED_ASSETS = {
     "docs",
     "redoc",
     "docs/oauth2-redirect",
+    "privacy",
+    "terms",
+    "disclaimer",
+    "contact",
+}
+_HTML_PAGES = {
+    "privacy": "privacy.html",
+    "terms": "terms.html",
+    "disclaimer": "disclaimer.html",
+    "contact": "contact.html",
 }
 
 
@@ -324,6 +334,37 @@ async def root() -> FileResponse:
     if index.is_file():
         return FileResponse(index, headers={"Cache-Control": "no-cache"})
     raise HTTPException(status_code=404, detail="Frontend is not available yet")
+
+
+def _html_page(filename: str) -> FileResponse:
+    page = config.static_dir() / filename
+    if not page.is_file():
+        raise HTTPException(status_code=404, detail="Page is not available yet")
+    return FileResponse(
+        page,
+        media_type="text/html; charset=utf-8",
+        headers={"Cache-Control": "no-cache"},
+    )
+
+
+@app.api_route("/privacy", methods=["GET", "HEAD"], include_in_schema=False)
+async def privacy_page() -> FileResponse:
+    return _html_page(_HTML_PAGES["privacy"])
+
+
+@app.api_route("/terms", methods=["GET", "HEAD"], include_in_schema=False)
+async def terms_page() -> FileResponse:
+    return _html_page(_HTML_PAGES["terms"])
+
+
+@app.api_route("/disclaimer", methods=["GET", "HEAD"], include_in_schema=False)
+async def disclaimer_page() -> FileResponse:
+    return _html_page(_HTML_PAGES["disclaimer"])
+
+
+@app.api_route("/contact", methods=["GET", "HEAD"], include_in_schema=False)
+async def contact_page() -> FileResponse:
+    return _html_page(_HTML_PAGES["contact"])
 
 
 app.mount("/mcp", MCP_HTTP)

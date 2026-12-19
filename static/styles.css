@@ -685,9 +685,40 @@ progress::-moz-progress-bar {
 
 .responsibility,
 .engines,
-.credit {
+.credit,
+.product-of,
+.legal-links {
   margin: 0.4rem auto 0;
   max-width: 40rem;
+  font-size: 0.95rem;
+}
+
+.colophon a {
+  color: var(--accent-deep);
+  font-weight: 600;
+}
+
+.legal-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.45rem 1.15rem;
+  margin-top: 0.9rem;
+}
+
+.legal-page .docs-panel ul {
+  margin: 0.7rem 0 0;
+  padding-left: 1.2rem;
+  color: var(--ink-soft);
+}
+
+.legal-page .docs-panel li + li {
+  margin-top: 0.4rem;
+}
+
+.legal-note {
+  margin: 1.1rem 0 0;
+  color: var(--ink-soft);
   font-size: 0.95rem;
 }
 
